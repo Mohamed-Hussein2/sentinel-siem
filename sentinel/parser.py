@@ -75,27 +75,33 @@ def parse_line(line: str, year: int | None = None) -> AuthEvent | None:
     if not line.strip():
         return None
 
-    iso = _ISO_RE.match(line)
-    if iso:
-        timestamp = _parse_iso(iso.group("ts"))
-        hostname, pid, message = iso.group("host"), iso.group("pid"), iso.group("message")
-    else:
-        match = _SYSLOG_RE.match(line)
-        if not match:
-            return None
-        month = _MONTHS.get(match.group("month"))
-        if month is None:
-            return None
-        hour, minute, second = (int(part) for part in match.group("time").split(":"))
-        timestamp = datetime(
-            year or datetime.now().year,
-            month,
-            int(match.group("day")),
-            hour,
-            minute,
-            second,
-        )
-        hostname, pid, message = match.group("host"), match.group("pid"), match.group("message")
+    # A corrupt timestamp (Feb 30, hour 25, month 13) matches the regex
+    # shape but is not a real date. Skip that one line instead of letting
+    # ValueError abort the whole file.
+    try:
+        iso = _ISO_RE.match(line)
+        if iso:
+            timestamp = _parse_iso(iso.group("ts"))
+            hostname, pid, message = iso.group("host"), iso.group("pid"), iso.group("message")
+        else:
+            match = _SYSLOG_RE.match(line)
+            if not match:
+                return None
+            month = _MONTHS.get(match.group("month"))
+            if month is None:
+                return None
+            hour, minute, second = (int(part) for part in match.group("time").split(":"))
+            timestamp = datetime(
+                year or datetime.now().year,
+                month,
+                int(match.group("day")),
+                hour,
+                minute,
+                second,
+            )
+            hostname, pid, message = match.group("host"), match.group("pid"), match.group("message")
+    except ValueError:
+        return None
 
     for pattern, event_type in _PATTERNS:
         found = pattern.search(message)

@@ -73,6 +73,25 @@ def test_unrelated_lines_are_skipped():
     assert parse_line("not a log line at all") is None
 
 
+def test_corrupt_timestamps_are_skipped_not_fatal():
+    # These match the log shape but are not real dates. One bad line in a
+    # real auth.log must not abort parsing of the rest of the file.
+    assert parse_line(
+        "Feb 30 01:52:03 webserver sshd[2000]: Failed password for root "
+        "from 185.220.101.4 port 41000 ssh2",
+        year=YEAR,
+    ) is None
+    assert parse_line(
+        "Dec 10 25:52:03 webserver sshd[2000]: Failed password for root "
+        "from 185.220.101.4 port 41000 ssh2",
+        year=YEAR,
+    ) is None
+    assert parse_line(
+        "2026-13-10T02:37:48+02:00 webserver sshd[2107]: Accepted password "
+        "for deploy from 91.198.5.77 port 43055 ssh2"
+    ) is None
+
+
 def test_parse_file_sorts_and_skips(tmp_path):
     log = tmp_path / "auth.log"
     log.write_text(
