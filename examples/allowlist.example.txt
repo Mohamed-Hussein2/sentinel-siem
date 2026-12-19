@@ -1,0 +1,11 @@
+# Known-good source IPs: one IP or CIDR range per line.
+# Alerts from these addresses are suppressed (except
+# success_after_failures, which always fires).
+# Copy this file, replace the examples with your real addresses,
+# and pass it with:  python -m sentinel analyze auth.log --allowlist allowlist.txt
+
+# Office NAT
+41.234.10.20
+
+# Internal network / jump hosts
+10.0.0.0/8

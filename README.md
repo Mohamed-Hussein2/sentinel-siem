@@ -39,7 +39,17 @@ python -m sentinel analyze auth.log --brute-force-threshold 3 --brute-force-wind
 
 # Our team works late; only flag 02:00-06:00
 python -m sentinel analyze auth.log --off-hours-start 2 --off-hours-end 6
+
+# Suppress alerts from known admin IPs (office, jump host)
+python -m sentinel analyze auth.log --allowlist allowlist.txt
 ```
+
+The allowlist is a plain-text file with one IP or CIDR range per line
+(`#` comments allowed; see `examples/allowlist.example.txt`). Alerts
+from those addresses are suppressed and counted in the report, so
+nothing is hidden silently — with one exception:
+`success_after_failures` always fires, because a trusted IP that was
+brute-forced and then got in still deserves a look.
 
 Run `python -m sentinel analyze --help` for the full list. One thing to
 know: classic syslog timestamps have no year, so `--year` exists for
@@ -96,6 +106,7 @@ sentinel/
   parser.py   sshd lines -> AuthEvent objects (regex, syslog + ISO formats)
   models.py   AuthEvent, Alert, Severity
   rules.py    one function per detection rule + RuleConfig thresholds
+  allowlist.py known-good IPs/CIDR ranges that suppress alerts
   report.py   text / JSON / CSV rendering
   cli.py      argparse front end
 ```
@@ -113,9 +124,9 @@ pip install pytest
 python -m pytest
 ```
 
-22 tests cover the parser (including ISO timestamps and lines that should
-be ignored), every rule with positive and negative cases, and the CLI
-output formats.
+31 tests cover the parser (including ISO timestamps and lines that should
+be ignored), every rule with positive and negative cases, the allowlist,
+and the CLI output formats.
 
 ## Limitations
 
@@ -138,7 +149,6 @@ Honest list, because these matter if anyone runs this on a real server:
 - Follow mode (`--follow`) for near-real-time alerts
 - More log sources: sudo failures, nginx 401/403 spikes
 - Optional GeoIP lookup from a local database file
-- A small allowlist file for known admin IPs
 
 ## Author
 

@@ -17,7 +17,8 @@ _SEVERITY_LABEL = {
 }
 
 
-def summarize(events: list[AuthEvent], alerts: list[Alert]) -> dict:
+def summarize(events: list[AuthEvent], alerts: list[Alert],
+              suppressed: int = 0) -> dict:
     """Counts used by every output format."""
     by_type = Counter(event.event_type.value for event in events)
     by_severity = Counter(alert.severity.value for alert in alerts)
@@ -29,15 +30,17 @@ def summarize(events: list[AuthEvent], alerts: list[Alert]) -> dict:
         + by_type.get(EventType.ACCEPTED_PUBLICKEY.value, 0),
         "unique_source_ips": len({e.ip for e in events if e.ip}),
         "alerts": len(alerts),
+        "suppressed_by_allowlist": suppressed,
         "alerts_by_severity": {
             severity.value: by_severity.get(severity.value, 0) for severity in Severity
         },
     }
 
 
-def render_text(source: str, events: list[AuthEvent], alerts: list[Alert]) -> str:
+def render_text(source: str, events: list[AuthEvent], alerts: list[Alert],
+                suppressed: int = 0) -> str:
     """Human-readable report for the terminal."""
-    summary = summarize(events, alerts)
+    summary = summarize(events, alerts, suppressed)
     lines = [
         f"sentinel-siem report: {source}",
         "=" * 60,
@@ -46,8 +49,10 @@ def render_text(source: str, events: list[AuthEvent], alerts: list[Alert]) -> st
         f"Successful logins:  {summary['successful_logins']}",
         f"Unique source IPs:  {summary['unique_source_ips']}",
         f"Alerts:             {summary['alerts']}",
-        "",
     ]
+    if suppressed:
+        lines.append(f"Suppressed (allowlist): {suppressed}")
+    lines.append("")
     if not alerts:
         lines.append("No suspicious activity detected.")
         return "\n".join(lines)
@@ -64,10 +69,11 @@ def render_text(source: str, events: list[AuthEvent], alerts: list[Alert]) -> st
     return "\n".join(lines).rstrip()
 
 
-def render_json(source: str, events: list[AuthEvent], alerts: list[Alert]) -> str:
+def render_json(source: str, events: list[AuthEvent], alerts: list[Alert],
+                suppressed: int = 0) -> str:
     payload = {
         "source": source,
-        "summary": summarize(events, alerts),
+        "summary": summarize(events, alerts, suppressed),
         "alerts": [alert.to_dict() for alert in alerts],
     }
     return json.dumps(payload, indent=2)

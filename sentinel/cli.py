@@ -7,6 +7,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .allowlist import filter_alerts, load_allowlist
 from .parser import parse_file
 from .report import render_csv, render_json, render_text
 from .rules import RuleConfig, run_all_rules
@@ -49,6 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Off-hours window start hour, 0-23 (default: 0)")
     analyze.add_argument("--off-hours-end", type=int, default=5,
                          help="Off-hours window end hour, exclusive (default: 5)")
+    analyze.add_argument(
+        "--allowlist",
+        metavar="PATH",
+        help="File of known-good IPs/CIDR ranges (one per line); alerts from "
+             "them are suppressed, except success_after_failures",
+    )
     return parser
 
 
@@ -74,16 +81,30 @@ def main(argv: list[str] | None = None) -> int:
         )
         alerts = run_all_rules(events, config)
 
+        suppressed = 0
+        if args.allowlist:
+            try:
+                networks = load_allowlist(args.allowlist)
+            except OSError as error:
+                print(f"error: cannot read {args.allowlist}: {error.strerror or error}",
+                      file=sys.stderr)
+                return 2
+            except ValueError as error:
+                print(f"error: {error}", file=sys.stderr)
+                return 2
+            alerts, suppressed = filter_alerts(alerts, networks)
+
         if args.format == "json":
-            print(render_json(args.logfile, events, alerts))
+            print(render_json(args.logfile, events, alerts, suppressed))
         elif args.format == "csv":
             print(render_csv(alerts))
         else:
-            print(render_text(args.logfile, events, alerts))
+            print(render_text(args.logfile, events, alerts, suppressed))
 
         if args.json:
             Path(args.json).write_text(
-                render_json(args.logfile, events, alerts) + "\n", encoding="utf-8"
+                render_json(args.logfile, events, alerts, suppressed) + "\n",
+                encoding="utf-8",
             )
         if args.csv:
             Path(args.csv).write_text(render_csv(alerts) + "\n", encoding="utf-8")

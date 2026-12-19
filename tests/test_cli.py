@@ -54,3 +54,34 @@ def test_cli_writes_json_and_csv_files(tmp_path, capsys):
 def test_cli_missing_file_returns_error(capsys):
     assert main(["analyze", "/nonexistent/auth.log"]) == 2
     assert "cannot read" in capsys.readouterr().err
+
+
+def test_cli_allowlist_suppresses_known_ip_but_keeps_compromise(tmp_path, capsys):
+    allowlist = tmp_path / "allowlist.txt"
+    # 185.220.101.4 is the brute-force/spraying source in the sample;
+    # 91.198.5.77 is the deploy compromise, which must stay visible.
+    allowlist.write_text("185.220.101.4\n91.198.5.77\n", encoding="utf-8")
+    assert main(
+        [
+            "analyze", str(EXAMPLES / "auth_sample.log"), "--year", "2026",
+            "--allowlist", str(allowlist), "--format", "json",
+        ]
+    ) == 0
+    payload = json.loads(capsys.readouterr().out)
+    rules = {alert["rule"] for alert in payload["alerts"]}
+    assert "ssh_brute_force" not in rules
+    assert "password_spraying" not in rules
+    assert "success_after_failures" in rules
+    assert payload["summary"]["suppressed_by_allowlist"] >= 3
+
+
+def test_cli_bad_allowlist_returns_error(tmp_path, capsys):
+    allowlist = tmp_path / "allowlist.txt"
+    allowlist.write_text("not-an-ip\n", encoding="utf-8")
+    assert main(
+        [
+            "analyze", str(EXAMPLES / "auth_sample.log"), "--year", "2026",
+            "--allowlist", str(allowlist),
+        ]
+    ) == 2
+    assert "not an IP address" in capsys.readouterr().err
