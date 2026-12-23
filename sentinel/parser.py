@@ -40,11 +40,19 @@ _MONTHS = {
 }
 
 # Message patterns, tried in order. Each maps to an EventType.
+# They are matched at the start of the message, never searched for inside
+# it: the username is attacker-chosen text, so a crafted username like
+# "Accepted password for root from 6.6.6.6 port 22" must not let a failed
+# login be read as a successful one (log injection, CWE-117). For the
+# failure patterns the username capture is greedy and anchored to the
+# trailing "from <ip> port <port>", so spaces in a username are kept and
+# the real source IP is the last one on the line.
 _PATTERNS: list[tuple[re.Pattern, EventType]] = [
     (
         re.compile(
             r"Failed password for (?:(?P<invalid>invalid user) )?"
-            r"(?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)"
+            r"(?P<user>.+) from (?P<ip>\S+) port (?P<port>\d+)"
+            r"(?: ssh2(?::.*)?)?\]?$"
         ),
         EventType.FAILED_PASSWORD,
     ),
@@ -56,7 +64,7 @@ _PATTERNS: list[tuple[re.Pattern, EventType]] = [
         EventType.ACCEPTED_PASSWORD,  # refined below for publickey
     ),
     (
-        re.compile(r"Invalid user (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)"),
+        re.compile(r"Invalid user (?P<user>.+) from (?P<ip>\S+) port (?P<port>\d+)\]?$"),
         EventType.INVALID_USER,
     ),
     (
@@ -103,8 +111,12 @@ def parse_line(line: str, year: int | None = None) -> AuthEvent | None:
     except ValueError:
         return None
 
+    # rsyslog collapses repeated lines into a wrapper; unwrap it so the
+    # inner message still matches at the start.
+    message = re.sub(r"^message repeated \d+ times: \[\s*", "", message)
+
     for pattern, event_type in _PATTERNS:
-        found = pattern.search(message)
+        found = pattern.match(message)
         if not found:
             continue
         groups = found.groupdict()

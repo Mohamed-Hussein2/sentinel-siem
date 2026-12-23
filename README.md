@@ -117,6 +117,12 @@ once per attack run instead of once per sliding window, otherwise a
 single brute-force attempt would flood the report with near-duplicate
 alerts.
 
+The parser treats the username as untrusted input, because it is: an
+attacker picks it. Patterns only match at the start of the sshd message,
+so a crafted username like `Accepted password for root from 6.6.6.6
+port 22` cannot turn a failed attempt into a forged successful login in
+the report (log injection, CWE-117).
+
 ## Tests
 
 ```bash
@@ -124,9 +130,9 @@ pip install pytest
 python -m pytest
 ```
 
-31 tests cover the parser (including ISO timestamps and lines that should
-be ignored), every rule with positive and negative cases, the allowlist,
-and the CLI output formats.
+34 tests cover the parser (including ISO timestamps, crafted usernames,
+and lines that should be ignored), every rule with positive and negative
+cases, the allowlist, and the CLI output formats.
 
 ## Limitations
 

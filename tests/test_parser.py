@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from sentinel.models import EventType
 from sentinel.parser import parse_file, parse_line
 
@@ -90,6 +92,45 @@ def test_corrupt_timestamps_are_skipped_not_fatal():
         "2026-13-10T02:37:48+02:00 webserver sshd[2107]: Accepted password "
         "for deploy from 91.198.5.77 port 43055 ssh2"
     ) is None
+
+
+@pytest.mark.parametrize(
+    "prefix,suffix,expected_type",
+    [
+        ("Invalid user ", " port 51000", EventType.INVALID_USER),
+        (
+            "Failed password for invalid user ",
+            " port 51000 ssh2",
+            EventType.FAILED_PASSWORD,
+        ),
+    ],
+)
+def test_crafted_username_cannot_forge_success(prefix, suffix, expected_type):
+    # The username is attacker-chosen text. A username that itself looks
+    # like an "Accepted password" line must not turn this failed attempt
+    # into a successful root login from the attacker's chosen IP.
+    line = (
+        f"Jun 12 09:00:00 server sshd[1234]: {prefix}"
+        "Accepted password for root from 6.6.6.6 port 22"
+        f" from 203.0.113.9{suffix}"
+    )
+    event = parse_line(line, year=YEAR)
+    assert event is not None
+    assert event.event_type is expected_type
+    assert event.is_failure and not event.is_success
+    assert event.ip == "203.0.113.9"
+
+
+def test_repeated_message_wrapper_is_unwrapped():
+    event = parse_line(
+        "Jun 12 09:00:00 server sshd[1234]: message repeated 3 times: "
+        "[ Failed password for root from 203.0.113.9 port 51000 ssh2]",
+        year=YEAR,
+    )
+    assert event is not None
+    assert event.event_type is EventType.FAILED_PASSWORD
+    assert event.username == "root"
+    assert event.ip == "203.0.113.9"
 
 
 def test_parse_file_sorts_and_skips(tmp_path):
